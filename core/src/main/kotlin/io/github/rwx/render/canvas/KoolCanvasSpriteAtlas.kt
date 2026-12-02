@@ -8,9 +8,11 @@ internal class KoolCanvasSpriteAtlas(
     private val textureStore: KoolCanvasTextureStore,
     private val pageSize: Int = 2048,
     private val maxPages: Int = 4,
-    private val incrementalUploads: Boolean = System.getenv("RWX_INCREMENTAL_SPRITE_ATLAS") == "1",
-    private val prepareNestedFrames: Boolean = incrementalUploads || System.getenv("RWX_PROJECTED_SPRITE_ATLAS") == "1",
+    private val incrementalUploads: Boolean = KoolCanvasAtlasUpdates.incrementalUploadsEnabled(),
+    projectedSpriteAtlas: Boolean = System.getenv("RWX_PROJECTED_SPRITE_ATLAS") == "1",
 ) {
+    private val prepareNestedFrames = incrementalUploads || projectedSpriteAtlas
+
     internal data class Slot(val page: Page, val x: Int, val y: Int, val width: Int, val height: Int) {
         fun uv(source: KoolCanvasRect): KoolCanvasRect = KoolCanvasRect(
             (x + source.left) / page.size, (y + source.top) / page.size,

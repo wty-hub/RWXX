@@ -143,7 +143,7 @@ def main():
                         help='Candidate: reuse font-local text geometry across moving labels')
     parser.add_argument('--instanced-text-glyphs', action='store_true', help='Candidate: one GPU instance per shaped glyph')
     parser.add_argument('--instanced-text-labels', action='store_true', help='Candidate: one GPU instance per complete label with immutable geometry generations')
-    parser.add_argument('--incremental-sprite-atlas', action='store_true', help='Candidate: append only new sprite texels through fence-scoped Vulkan uploads')
+    parser.add_argument('--incremental-sprite-atlas', action='store_true', help='Use incremental Vulkan atlas uploads. Omitted forces the full-page control.')
     parser.add_argument('--projected-sprite-atlas', action='store_true', help='Candidate: batch immutable world sprites in nested canvases without changing draw order')
     parser.add_argument('--disable-texture-metadata-reuse', action='store_true')
     parser.add_argument('--time-based-map-zoom-cache', action='store_true', help='Opt-in display-cache cadence experiment')
@@ -295,8 +295,7 @@ def main():
         env['RWX_INSTANCED_TEXT_GLYPHS'] = '1'
     if args.instanced_text_labels:
         env['RWX_INSTANCED_TEXT_LABELS'] = '1'
-    if args.incremental_sprite_atlas:
-        env['RWX_INCREMENTAL_SPRITE_ATLAS'] = '1'
+    env['RWX_INCREMENTAL_SPRITE_ATLAS'] = '1' if args.incremental_sprite_atlas else '0'
     if args.real_scene_oracle or args.real_scene_cell_oracle:
         env['RWX_REAL_SCENE_ORACLE'] = str(output / 'real-scene-oracle')
     if args.real_scene_cell_oracle:

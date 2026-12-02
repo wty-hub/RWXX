@@ -3,6 +3,9 @@ package io.github.rwx.kool.vulkan
 import de.fabmax.kool.pipeline.backend.stats.BackendStats
 import io.github.rwx.render.canvas.CanvasStageTrace
 import io.github.rwx.render.canvas.CanvasFrameMetrics
+import org.lwjgl.system.MemoryStack
+import org.lwjgl.util.vma.Vma.vmaCalculateStatistics
+import org.lwjgl.util.vma.VmaTotalStatistics
 import java.io.File
 import java.util.Locale
 
@@ -93,17 +96,26 @@ internal object VulkanBackendMetrics {
         val now = System.nanoTime()
         val seconds = (now - start) / 1e9
         if (seconds < 5) return
-        val line = String.format(Locale.ROOT,
-            "{\"seconds\":%.3f,\"submittedFrames\":%d,\"uploadCpuAvgMs\":%.4f,\"gpuAvgMs\":%.4f,\"drawCommandsAvg\":%.2f,\"bufferUploadBytes\":%d,\"textureUploadBytes\":%d,\"stagingAllocations\":%d,\"stagingResidentBytes\":%d,\"retirementCallbacks\":%d,\"pipelineCount\":%d,\"gpuBufferBytes\":%d,\"gpuTextureBytes\":%d,\"framebufferWidth\":%d,\"framebufferHeight\":%d,\"sampleCount\":%d,\"presentMode\":%d,\"targetFps\":%d,\"fenceWaitAvgMs\":%.4f,\"acquireAvgMs\":%.4f,\"queuePresentAvgMs\":%.4f,\"queueSubmitAvgMs\":%.4f}",
-            seconds, frames, uploadNanos.toDouble() / frames / 1e6, gpuNanos.toDouble() / frames / 1e6,
-            drawCommands.toDouble() / frames, bufferBytes, textureBytes, state.allocationCount - previousAllocations,
-            state.residentStagingBytes, state.retirement.pendingCount, BackendStats.pipelines.size,
-            BackendStats.totalBufferSize, BackendStats.totalTextureSize,
-            state.backend.swapchain.width, state.backend.swapchain.height,
-            state.backend.swapchain.numSamples,
-            VulkanFrameLifecycle.presentMode, state.backend.ctx.maxFrameRate,
-            fenceWaitNanos.toDouble() / frames / 1e6, acquireNanos.toDouble() / frames / 1e6,
-            presentNanos.toDouble() / frames / 1e6, submitNanos.toDouble() / frames / 1e6)
+        val line = MemoryStack.stackPush().use { stack ->
+            val totals = VmaTotalStatistics.calloc(stack)
+            vmaCalculateStatistics(state.allocator, totals)
+            val memory = totals.total().statistics()
+            String.format(Locale.ROOT,
+                "{\"seconds\":%.3f,\"submittedFrames\":%d,\"uploadCpuAvgMs\":%.4f,\"gpuAvgMs\":%.4f," +
+                    "\"drawCommandsAvg\":%.2f,\"bufferUploadBytes\":%d,\"textureUploadBytes\":%d," +
+                    "\"stagingAllocations\":%d,\"stagingResidentBytes\":%d,\"retirementCallbacks\":%d,\"pipelineCount\":%d," +
+                    "\"gpuBufferBytes\":%d,\"gpuTextureBytes\":%d,\"vmaAllocationBytes\":%d,\"vmaBlockBytes\":%d," +
+                    "\"framebufferWidth\":%d,\"framebufferHeight\":%d,\"sampleCount\":%d,\"presentMode\":%d,\"targetFps\":%d," +
+                    "\"fenceWaitAvgMs\":%.4f,\"acquireAvgMs\":%.4f,\"queuePresentAvgMs\":%.4f,\"queueSubmitAvgMs\":%.4f}",
+                seconds, frames, uploadNanos.toDouble() / frames / 1e6, gpuNanos.toDouble() / frames / 1e6,
+                drawCommands.toDouble() / frames, bufferBytes, textureBytes, state.allocationCount - previousAllocations,
+                state.residentStagingBytes, state.retirement.pendingCount, BackendStats.pipelines.size,
+                BackendStats.totalBufferSize, BackendStats.totalTextureSize, memory.allocationBytes(), memory.blockBytes(),
+                state.backend.swapchain.width, state.backend.swapchain.height, state.backend.swapchain.numSamples,
+                VulkanFrameLifecycle.presentMode, state.backend.ctx.maxFrameRate,
+                fenceWaitNanos.toDouble() / frames / 1e6, acquireNanos.toDouble() / frames / 1e6,
+                presentNanos.toDouble() / frames / 1e6, submitNanos.toDouble() / frames / 1e6)
+        }
         if (output == "1") println("RWXVulkanMetrics $line") else File(output).appendText(line + "\n")
         previousAllocations = state.allocationCount
         frames = 0; bufferBytes = 0; textureBytes = 0; uploadNanos = 0; gpuNanos = 0; drawCommands = 0

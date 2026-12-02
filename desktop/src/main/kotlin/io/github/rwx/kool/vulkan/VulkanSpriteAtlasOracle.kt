@@ -69,6 +69,7 @@ object VulkanSpriteAtlasOracle {
 
     private suspend fun verify(context: Lwjgl3Context) {
         check(context.backend is RenderBackendVk)
+        val incremental = KoolCanvasAtlasUpdates.incrementalUploadsEnabled()
         val store = KoolCanvasCpuTextureStore()
         // This is the ordinary root renderer. No child map renderer or custom Atlas is used.
         val renderer = KoolCanvasFrameRenderer()
@@ -317,14 +318,22 @@ object VulkanSpriteAtlasOracle {
             val firstNative = firstOwner.gpuTexture as ImageVk
 
             stage = "dirty-page-growth"
+            val uploadedBeforeGrowth = VulkanUploads.atlasRegionBytes
             val added = solid("atlas-oracle-new-sprite", 0xff804020.toInt())
             present(shared() + sprite(added, dest = KoolCanvasRect(16f, 0f, 32f, 16f)))
             val afterGrowth = sprites()
             check(afterGrowth.size == 2 && afterGrowth[0].shader === afterGrowth[1].shader)
             val grownOwner = afterGrowth.first().shader!!.texture2d("spriteMap").get()!!
-            check(grownOwner !== firstOwner)
-            assertPixel(image(), 20, 3, intArrayOf(128, 64, 32, 255), "new sprite in dirty page")
-            awaitState("old dirty-page native image release") { firstOwner.isReleased && firstNative.isReleased }
+            val grownImage = image()
+            assertPixel(grownImage, 20, 3, intArrayOf(128, 64, 32, 255), "new sprite in dirty page")
+            assertPixel(grownImage, 14, 2, intArrayOf(255, 0, 0, 255), "old sprite preserved after growth")
+            if (incremental) {
+                check(grownOwner === firstOwner && grownOwner.gpuTexture === firstNative)
+                check(VulkanUploads.atlasRegionBytes > uploadedBeforeGrowth) { "Existing atlas image received no append" }
+            } else {
+                check(grownOwner !== firstOwner)
+                awaitState("old dirty-page native image release") { firstOwner.isReleased && firstNative.isReleased }
+            }
             check(!grownOwner.isReleased && !grownOwner.gpuTexture!!.isReleased)
             checks++
 
@@ -342,9 +351,14 @@ object VulkanSpriteAtlasOracle {
             val next = solid("atlas-oracle-linear-only-growth", 0xff4080c0.toInt())
             present(shared(KoolCanvasTextureFilter.Linear) +
                 sprite(next, KoolCanvasTextureFilter.Linear, KoolCanvasRect(16f, 0f, 32f, 16f)))
-            awaitState("unused Nearest owner release") { oldNear.isReleased && oldNearNative.isReleased }
+            if (!incremental) awaitState("unused Nearest owner release") { oldNear.isReleased && oldNearNative.isReleased }
             present(withFilters())
-            assertPixel(image(), 35, 3, intArrayOf(255, 0, 0, 255), "Nearest batch returns after old owner release")
+            if (incremental) {
+                val currentNear = sprites().map { it.shader!!.texture2d("spriteMap").get()!! }
+                    .first { it.name.endsWith("-Nearest") }
+                check(currentNear === oldNear && currentNear.gpuTexture === oldNearNative)
+            }
+            assertPixel(image(), 35, 3, intArrayOf(255, 0, 0, 255), "Nearest batch returns after page growth")
 
             stage = "shared-shader-batch-retention"
             present(List(130) { listOf(sprite(red, dest = KoolCanvasRect(0f, 32f, 8f, 40f)), barrier()) }.flatten())
@@ -355,7 +369,7 @@ object VulkanSpriteAtlasOracle {
 
             stage = "growth-and-material-order-stress"
             // The old 130 batches become unused while the SAME material remains active. More
-            // than 60 new packets exercises their actual fence pruning during page replacement.
+            // than 60 new packets exercises their actual fence pruning while the atlas grows.
             repeat(65) { index ->
                 val color = 0xff000000.toInt() or (((32 + index * 11) and 255) shl 16) or
                     (((210 - index * 7) and 255) shl 8) or ((50 + index * 5) and 255)
@@ -437,7 +451,7 @@ object VulkanSpriteAtlasOracle {
             VulkanFrameLifecycle.retainUntilFrameComplete { scene.release(); closed = true }
             awaitState("scene close after actual last-use fence") { closed }
             println("RWXVulkanSpriteAtlasOracle success checks=$checks rootAtlas=true sharedMaterialBatches=130 growthFrames=65 " +
-                "dirtyPages=true filters=true multiplePages=true repeatedEnvelope=true idleExpiryFrames=61 " +
+                "dirtyPages=true incrementalAtlas=$incremental filters=true multiplePages=true repeatedEnvelope=true idleExpiryFrames=61 " +
                 "frozenSourceLease=true actualFenceRelease=true " +
                 "observedTextureOwners=${observedTextures.size} observedNativeImages=${observedImages.size} " +
                 "retirementsRequested=$requestedRetirements retirementsCompleted=$completedRetirements")

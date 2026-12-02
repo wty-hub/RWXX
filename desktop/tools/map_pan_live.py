@@ -76,7 +76,7 @@ def main():
             'Controlled prepared map recording: omitted explicitly disables this product-default feature'
             if flag == 'prepared-map-tiles' else
             'Controlled canvas option: omitted explicitly disables this product-default feature'
-            if flag in ('frozen-reuse', 'share-texture-registrations', 'share-map-atlas-pixels') else
+            if flag in ('frozen-reuse', 'share-texture-registrations', 'share-map-atlas-pixels', 'incremental-sprite-atlas') else
             'Explicit canvas candidate; default remains unchanged'))
     diagnostics = p.add_mutually_exclusive_group()
     diagnostics.add_argument('--diagnostic', action='store_true')
@@ -161,6 +161,7 @@ def main():
     env['RWX_SHARE_TEXTURE_REGISTRATIONS'] = '1' if args.share_texture_registrations else '0'
     env['RWX_SHARE_MAP_ATLAS_PIXELS'] = '1' if args.share_map_atlas_pixels else '0'
     env['RWX_FROZEN_CONTENT_REUSE'] = '1' if args.frozen_reuse else '0'
+    env['RWX_INCREMENTAL_SPRITE_ATLAS'] = '1' if args.incremental_sprite_atlas else '0'
     if args.real_scene_cell_oracle:
         env['RWX_REAL_SCENE_ORACLE'] = str(out / 'real-scene-oracle')
         env['RWX_REAL_SCENE_CELL_ORACLE'] = '1'

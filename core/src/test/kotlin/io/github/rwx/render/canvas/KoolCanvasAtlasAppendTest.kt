@@ -4,6 +4,7 @@ import java.nio.ByteBuffer
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -11,8 +12,25 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import de.fabmax.kool.KoolConfigJvm
 import de.fabmax.kool.KoolSystem
+import de.fabmax.kool.pipeline.Texture2d
 
 class KoolCanvasAtlasAppendTest {
+    @Test fun `backend can default to append while explicit controls still take precedence`() {
+        val sink: (Texture2d, List<KoolCanvasAtlasAppend>) -> Boolean = { _, _ -> true }
+        try {
+            KoolCanvasAtlasUpdates.install(sink)
+            assertFalse(KoolCanvasAtlasUpdates.incrementalUploadsEnabled(configured = null))
+            assertTrue(KoolCanvasAtlasUpdates.incrementalUploadsEnabled("1"))
+
+            KoolCanvasAtlasUpdates.install(sink, incrementalByDefault = true)
+            assertTrue(KoolCanvasAtlasUpdates.incrementalUploadsEnabled(configured = null))
+            assertFalse(KoolCanvasAtlasUpdates.incrementalUploadsEnabled("0"))
+        } finally {
+            KoolCanvasAtlasUpdates.install(null)
+        }
+        assertFalse(KoolCanvasAtlasUpdates.incrementalUploadsEnabled(configured = null))
+    }
+
     @Test fun `cold atlas payload stays owned until retirement then detaches from retained texture`() {
         if (!KoolSystem.isInitialized) KoolSystem.initialize(KoolConfigJvm())
         val id = KoolCanvasTextureId("cold-atlas-owner")

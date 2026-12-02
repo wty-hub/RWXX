@@ -98,7 +98,7 @@ object RealReplayWindowlessGpuOracle {
 
     private fun capture(options: Options, assets: File) = runBlocking {
         configureDesktopLogging()
-        HeadlessMain::class.java.getDeclaredMethod("configureHeadlessPlatform").apply { isAccessible = true }.invoke(HeadlessMain)
+        HeadlessMain.configureHeadlessPlatform()
         val bridge = DesktopPlatformBridge(audio = NoopPlatformAudio)
         val storage = bridge.storage
         require(storage.modsDir.file.walkTopDown().none { it.isFile }) { "Isolated launch.dir must not contain mods" }

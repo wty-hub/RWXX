@@ -234,16 +234,14 @@ class KoolCanvasFrameRenderer(
     private val textureRunBlends = arrayOfNulls<CanvasRenderBlend>(TEXTURE_RUN_CACHE_SIZE)
     private val textureRunEntries = arrayOfNulls<InstancedTextureMeshEntry>(TEXTURE_RUN_CACHE_SIZE)
     private val primitiveShaders = mutableMapOf<CanvasRenderBlend, KslUnlitShader>()
-    private var spriteAtlas = KoolCanvasSpriteAtlas(textureStore,
-        prepareNestedFrames = projectedSpriteAtlas || System.getenv("RWX_INCREMENTAL_SPRITE_ATLAS") == "1")
+    private var spriteAtlas = KoolCanvasSpriteAtlas(textureStore, projectedSpriteAtlas = projectedSpriteAtlas)
 
     /** Small deterministic capacity/expiry fixtures; configure before attachment or replay. */
     @JvmSynthetic
     internal fun configureSpriteAtlasForTest(pageSize: Int, maxPages: Int) {
         check(attachedScene == null && renderSequence == 0L)
         require(pageSize > 0 && maxPages > 0)
-        spriteAtlas = KoolCanvasSpriteAtlas(textureStore, pageSize, maxPages,
-            prepareNestedFrames = projectedSpriteAtlas || System.getenv("RWX_INCREMENTAL_SPRITE_ATLAS") == "1")
+        spriteAtlas = KoolCanvasSpriteAtlas(textureStore, pageSize, maxPages, projectedSpriteAtlas = projectedSpriteAtlas)
     }
     internal fun shareAtlasPixels(pool: KoolCanvasAtlasPixelPool) {
         check(attachedScene == null)

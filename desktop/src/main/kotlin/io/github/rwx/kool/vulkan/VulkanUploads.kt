@@ -260,7 +260,7 @@ internal class VulkanUploadState(val backend: RenderBackendVk) {
     val residentStagingBytes: Long get() = slots.sumOf { chunks -> chunks.sumOf { it.buffer.bufferSize } }
 
     // Kool's private VMA implementation is pinned and verified by the build-time overlay task.
-    private val allocator: Long by lazy {
+    val allocator: Long by lazy {
         val implField = MemoryManager::class.java.getDeclaredField("impl").apply { isAccessible = true }
         val impl = implField.get(backend.memManager)
         impl.javaClass.getDeclaredField("allocator").apply { isAccessible = true }.getLong(impl)

@@ -17,7 +17,20 @@ class KoolCanvasAtlasAppend(val x: Int, val y: Int, val width: Int, val height: 
 
 /** Internal desktop backend bridge. Unsupported owners retain the immutable full-image fallback. */
 object KoolCanvasAtlasUpdates {
-    @Volatile private var sink: ((Texture2d, List<KoolCanvasAtlasAppend>) -> Boolean)? = null
-    fun install(sink: ((Texture2d, List<KoolCanvasAtlasAppend>) -> Boolean)?) { this.sink = sink }
-    fun append(texture: Texture2d, regions: List<KoolCanvasAtlasAppend>): Boolean = sink?.invoke(texture, regions) ?: false
+    private class Backend(
+        val append: (Texture2d, List<KoolCanvasAtlasAppend>) -> Boolean,
+        val incrementalByDefault: Boolean,
+    )
+
+    @Volatile private var backend: Backend? = null
+
+    fun install(sink: ((Texture2d, List<KoolCanvasAtlasAppend>) -> Boolean)?, incrementalByDefault: Boolean = false) {
+        backend = sink?.let { Backend(it, incrementalByDefault) }
+    }
+
+    fun incrementalUploadsEnabled(configured: String? = System.getenv("RWX_INCREMENTAL_SPRITE_ATLAS")): Boolean =
+        configured?.let { it == "1" } ?: (backend?.incrementalByDefault == true)
+
+    fun append(texture: Texture2d, regions: List<KoolCanvasAtlasAppend>): Boolean =
+        backend?.append?.invoke(texture, regions) ?: false
 }

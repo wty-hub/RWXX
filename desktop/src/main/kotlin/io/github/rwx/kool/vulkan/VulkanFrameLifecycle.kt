@@ -10,6 +10,7 @@ import io.github.rwx.render.canvas.CanvasFramePresentation
 import io.github.rwx.render.canvas.KoolCanvasTextureRegistry
 import io.github.rwx.render.canvas.KoolCanvasAtlasUpdates
 import org.lwjgl.system.MemoryStack
+import org.lwjgl.system.Platform
 import org.lwjgl.vulkan.VkFormatProperties
 import org.lwjgl.vulkan.VK10.VK_FORMAT_B8G8R8A8_UNORM
 import org.lwjgl.vulkan.VK10.VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT
@@ -40,7 +41,8 @@ object VulkanFrameLifecycle {
     fun created(backend: RenderBackendVk) {
         completedShutdown = false
         current = states.getOrPut(backend) { VulkanUploadState(backend) }
-        KoolCanvasAtlasUpdates.install(VulkanUploads::appendAtlasRegions)
+        // MoltenVK retains substantial native memory when changing sprite pages are re-uploaded in full.
+        KoolCanvasAtlasUpdates.install(VulkanUploads::appendAtlasRegions, incrementalByDefault = Platform.get() == Platform.MACOSX)
         val nativeBgraSupported = MemoryStack.stackPush().use { stack ->
             val properties = VkFormatProperties.calloc(stack)
             vkGetPhysicalDeviceFormatProperties(backend.physicalDevice.vkPhysicalDevice,
@@ -61,7 +63,7 @@ object VulkanFrameLifecycle {
                 "samples=${backend.swapchain.numSamples} configuredSamples=${KoolSystem.configJvm.numSamples} " +
                 "presentMode=$presentMode vsync=${KoolSystem.configJvm.isVsync} " +
                 "targetFps=${backend.ctx.maxFrameRate} asyncSceneUpdate=${KoolSystem.configJvm.asyncSceneUpdate} " +
-                "nativeBgraUploads=$nativeBgraSupported")
+                "nativeBgraUploads=$nativeBgraSupported incrementalSpriteAtlas=${KoolCanvasAtlasUpdates.incrementalUploadsEnabled()}")
         }
     }
 
