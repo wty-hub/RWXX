@@ -123,14 +123,17 @@ private fun UiScope.DialogScrollableList(
             width = innerWidth,
             height = innerHeight,
         ) { item ->
-            Text(item.text) {
+            Box(width = Grow.Std) {
                 modifier
-                    .width(Grow.Std)
                     .margin(bottom = UiTheme.Spacing.xs)
                     .padding(horizontal = UiTheme.Spacing.xs, vertical = Dp(2f))
-                    .font(UiTheme.Fonts.bodySmall)
-                    .isWrapText(true)
-                    .textColor(BattleRoomTeamColors.colorFor(item.colorIndex, theme.palette.textSecondary))
+                EmojiAwareText(
+                    text = item.text,
+                    textFont = UiTheme.Fonts.bodySmall,
+                    textColor = BattleRoomTeamColors.colorFor(item.colorIndex, theme.palette.textSecondary),
+                    wrap = true,
+                    wrapWidth = Dp((innerWidth.value - 2f * UiTheme.Spacing.xs.value).coerceAtLeast(1f)),
+                )
             }
         }
     }

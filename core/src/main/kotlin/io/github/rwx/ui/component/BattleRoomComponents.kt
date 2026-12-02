@@ -352,7 +352,15 @@ private fun UiScope.BattleRoomPlayerRow(
         }
         val pingColor = if (player.isSpectator) theme.palette.textDisabled else theme.palette.textSecondary
 
-        battleRoomCell(player.name, metrics.playerNameWidth, nameColor, AlignmentX.Start)
+        Box(width = metrics.playerNameWidth, height = UiTheme.Layout.battleRoomRowHeight) {
+            modifier.padding(horizontal = UiTheme.Spacing.xs)
+            EmojiAwareText(
+                text = player.name,
+                textFont = UiTheme.Fonts.bodySmall,
+                textColor = nameColor,
+                contentHeight = UiTheme.Layout.battleRoomRowHeight,
+            )
+        }
         battleRoomCell(player.spawnLabel, metrics.playerSpawnWidth, spawnColor, AlignmentX.Center)
         battleRoomCell(player.teamLabel, metrics.playerTeamWidth, teamColor, AlignmentX.Center)
         battleRoomCell(

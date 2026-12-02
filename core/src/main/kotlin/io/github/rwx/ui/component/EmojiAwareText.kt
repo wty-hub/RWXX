@@ -28,23 +28,9 @@ fun UiScope.EmojiAwareText(
     alignY: AlignmentY = AlignmentY.Center,
     wrap: Boolean = false,
     clip: Boolean = false,
+    wrapWidth: Dp? = contentWidth as? Dp,
 ) {
     if (!text.containsEmoji() || !EmojiRasterizerBridge.isAvailable()) {
-        Text(text) {
-            modifier
-                .width(contentWidth)
-                .font(textFont)
-                .textColor(textColor)
-                .textAlign(alignX, alignY)
-                .isWrapText(wrap)
-            contentHeight?.let { modifier.height(it) }
-            if (clip) modifier.clipToBounds(true)
-        }
-        return
-    }
-
-    val runs = text.toTextRuns()
-    if (runs.none { it is TextRun.Emoji }) {
         Text(text) {
             modifier
                 .width(contentWidth)
@@ -64,20 +50,60 @@ fun UiScope.EmojiAwareText(
         contentHeight?.let { modifier.height(it) }
         modifier.alignY(alignY)
         val lines = text.split('\n')
+        val lineWidth = wrapWidth?.value?.takeIf { wrap && it > 0f }
         for (line in lines) {
             if (line.isEmpty()) {
                 Box(width = Grow.Std, height = Dp(textFont.sizePts)) {}
             } else {
-                emojiLine(
-                    line = line,
-                    textFont = textFont,
-                    textColor = textColor,
-                    alignY = alignY,
-                    contentHeight = if (lines.size == 1) contentHeight else null,
-                )
+                val rows = if (lineWidth == null) listOf(line) else wrapEmojiLine(line, lineWidth, textFont)
+                for (row in rows) {
+                    emojiLine(
+                        line = row,
+                        textFont = textFont,
+                        textColor = textColor,
+                        alignY = alignY,
+                        contentHeight = if (lines.size == 1 && rows.size == 1) contentHeight else null,
+                    )
+                }
             }
         }
     }
+}
+
+/** Start a new row only between Unicode code points or complete emoji clusters. */
+private fun wrapEmojiLine(line: String, maxWidthDp: Float, font: Font): List<String> {
+    val rows = mutableListOf<String>()
+    val row = StringBuilder()
+    val scale = font.scale.takeIf { it > 0f } ?: 1f
+    val sizePx = font.sizePts.roundToInt().coerceIn(12, 96)
+    var width = 0f
+    fun append(value: String, start: Int, end: Int, widthDp: Float) {
+        if (row.isNotEmpty() && width + widthDp > maxWidthDp) {
+            rows += row.toString()
+            row.clear()
+            width = 0f
+        }
+        row.append(value, start, end)
+        width += widthDp
+    }
+    for (run in line.toTextRuns()) {
+        when (run) {
+            is TextRun.Plain -> {
+                var start = 0
+                while (start < run.value.length) {
+                    val end = start + Character.charCount(run.value.codePointAt(start))
+                    append(run.value, start, end, (start until end).sumOf { font.charWidth(run.value[it]).toDouble() }.toFloat() / scale)
+                    start = end
+                }
+            }
+            is TextRun.Emoji -> {
+                val aspectRatio = EmojiTextureCache.entryFor(run.value, sizePx)?.aspectRatio ?: 1f
+                append(run.value, 0, run.value.length, font.sizePts * aspectRatio)
+            }
+        }
+    }
+    rows += row.toString()
+    return rows
 }
 
 private fun UiScope.emojiLine(
