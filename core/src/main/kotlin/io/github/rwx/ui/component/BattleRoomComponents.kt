@@ -398,59 +398,17 @@ private fun UiScope.BattleRoomChatPanel(
     ) {
         modifier.margin(top = UiTheme.Spacing.sm)
 
-        Text(I18n.battleroom.chat()) {
-            modifier
-                .margin(bottom = UiTheme.Spacing.xs)
-                .font(UiTheme.Fonts.headingSmall)
-                .textColor(theme.palette.primary)
-        }
-
         // Keep draft before the chat viewport, and always compose the list (empty
         // overlay on top). Kool keys remember() by erased MutableStateValue type, so
         // branching around ScrollableVerticalList used to steal the draft slot and
         // crash with ClassCastException when the first messages arrived.
         val draft = remember("")
-        Box(
-            width = metrics.actionAreaWidth,
+        BattleRoomChatHistory(
+            chatLines = chatLines,
+            players = players,
+            theme = theme,
             height = if (fillAvailableHeight) Grow.Std else metrics.chatViewportHeight,
-        ) {
-            modifier
-                .background(RoundRectBackground(theme.palette.surfaceSunken, theme.smallCornerRadius))
-                .border(RoundRectBorder(theme.palette.borderSubtle, theme.smallCornerRadius, Dp(1f)))
-            StickToEndScrollColumn(
-                items = chatLines,
-                theme = theme,
-                width = Grow.Std,
-                height = Grow.Std,
-            ) { line ->
-                val color = battleRoomChatColorIndexFor(line, players)
-                    ?.let { BattleRoomTeamColors.colorFor(it, theme.palette.textPrimary) }
-                    ?: theme.palette.textSecondary
-                Box(width = Grow.Std) {
-                    modifier
-                        .margin(horizontal = UiTheme.Spacing.xs, vertical = Dp(2f))
-                        .padding(horizontal = UiTheme.Spacing.sm, vertical = Dp(3f))
-                        .background(RoundRectBackground(theme.palette.surfaceRaised.withAlpha(0.55f), theme.smallCornerRadius))
-                    EmojiAwareText(
-                        text = line.text,
-                        textFont = UiTheme.Fonts.bodySmall,
-                        textColor = color,
-                        contentWidth = Grow.Std,
-                        wrap = true,
-                    )
-                }
-            }
-            if (chatLines.isEmpty()) {
-                Text(I18n.battleroom.emptyChat()) {
-                    modifier
-                        .width(Grow.Std)
-                        .height(Grow.Std)
-                        .font(UiTheme.Fonts.bodySmall)
-                        .textAlign(AlignmentX.Center, AlignmentY.Center)
-                        .textColor(theme.palette.textSecondary)
-                }
-            }
-        }
+        )
 
         Row(width = metrics.actionAreaWidth) {
             modifier.margin(top = UiTheme.Spacing.xs)

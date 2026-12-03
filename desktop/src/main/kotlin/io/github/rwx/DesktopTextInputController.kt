@@ -1,5 +1,6 @@
 package io.github.rwx
 
+import de.fabmax.kool.Clipboard
 import de.fabmax.kool.input.KeyCode
 import de.fabmax.kool.input.KeyEvent
 import de.fabmax.kool.input.KeyboardInput
@@ -15,14 +16,17 @@ import java.awt.Color
 import java.awt.Component
 import java.awt.Container
 import java.awt.Graphics
+import java.awt.GraphicsEnvironment
 import java.awt.MouseInfo
 import java.awt.Point
 import java.awt.Rectangle
+import java.awt.Toolkit
 import java.awt.Window
 import java.awt.font.TextHitInfo
 import java.awt.im.InputMethodRequests
 import java.awt.event.FocusAdapter
 import java.awt.event.FocusEvent
+import java.awt.event.InputEvent
 import java.awt.event.InputMethodEvent
 import java.awt.event.InputMethodListener
 import java.awt.KeyboardFocusManager
@@ -31,12 +35,14 @@ import java.awt.event.KeyAdapter
 import java.awt.event.KeyEvent as AwtKeyEvent
 import javax.swing.JLayeredPane
 import javax.swing.JTextField
+import javax.swing.KeyStroke
 import javax.swing.SwingUtilities
 import javax.swing.Timer
 import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
 import javax.swing.text.AbstractDocument
 import javax.swing.text.AttributeSet
+import javax.swing.text.DefaultEditorKit
 import javax.swing.text.DocumentFilter
 import javax.swing.text.Element
 import javax.swing.text.StyleConstants
@@ -139,6 +145,16 @@ internal class DesktopTextInputController(
             setFocusTraversalKeysEnabled(false)
             isVisible = false
             setBounds(0, 0, IME_TARGET_SIZE_PX, IME_TARGET_SIZE_PX)
+        }
+        val shortcutMask = if (GraphicsEnvironment.isHeadless()) {
+            InputEvent.CTRL_DOWN_MASK
+        } else {
+            Toolkit.getDefaultToolkit().menuShortcutKeyMaskEx
+        }
+        editor.inputMap.apply {
+            put(KeyStroke.getKeyStroke(AwtKeyEvent.VK_A, shortcutMask), DefaultEditorKit.selectAllAction)
+            put(KeyStroke.getKeyStroke(AwtKeyEvent.VK_C, shortcutMask), DefaultEditorKit.copyAction)
+            put(KeyStroke.getKeyStroke(AwtKeyEvent.VK_V, shortcutMask), DefaultEditorKit.pasteAction)
         }
         (editor.document as? AbstractDocument)?.setDocumentFilter(maxLengthFilter)
         editor.document.addDocumentListener(object : DocumentListener {
@@ -267,6 +283,11 @@ internal class DesktopTextInputController(
         if (activeRequest?.owner !== owner) return
         activeRequest = null
         runOnEdt { endEditing() }
+    }
+
+    override fun copyToClipboard(text: String): Boolean {
+        Clipboard.copyToClipboard(text)
+        return true
     }
 
     override fun dismissKeyboard() {

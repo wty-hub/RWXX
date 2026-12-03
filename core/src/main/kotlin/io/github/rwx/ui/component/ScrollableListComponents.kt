@@ -18,6 +18,7 @@ fun <T> UiScope.StickToEndScrollColumn(
     width: Dimension = Grow.Std,
     height: Dimension = Grow.Std,
     smoothFollow: Boolean = false,
+    contentModifier: UiModifier.() -> Unit = {},
     itemContent: UiScope.(T) -> Unit,
 ) {
     val scrollState = rememberScrollState()
@@ -98,6 +99,7 @@ fun <T> UiScope.StickToEndScrollColumn(
             .height(FitContent)
             .padding(end = SCROLLBAR_LANE_DP)
         Column(width = Grow.Std) {
+            modifier.contentModifier()
             items.forEach { item ->
                 itemContent(item)
             }

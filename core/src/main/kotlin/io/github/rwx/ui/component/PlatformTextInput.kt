@@ -62,6 +62,7 @@ interface PlatformTextInputController {
     fun showOrUpdate(request: PlatformTextInputRequest)
     fun hide(owner: Any)
     fun dismissKeyboard() = Unit
+    fun copyToClipboard(text: String): Boolean = false
 }
 
 object PlatformTextInputBridge {
@@ -136,6 +137,9 @@ object PlatformTextInputBridge {
     internal fun dismissKeyboard() {
         controller?.dismissKeyboard()
     }
+
+    internal fun copyToClipboard(text: String): Boolean =
+        runCatching { controller?.copyToClipboard(text) == true }.getOrDefault(false)
 }
 
 /**

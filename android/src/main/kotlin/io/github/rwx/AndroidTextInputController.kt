@@ -1,6 +1,8 @@
 package io.github.rwx
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
@@ -153,6 +155,12 @@ internal class AndroidTextInputController(
         if (activeRequest?.owner !== owner) return
         activeRequest = null
         activity.runOnUiThread { hideEditor() }
+    }
+
+    override fun copyToClipboard(text: String): Boolean {
+        val clipboard = activity.getSystemService(ClipboardManager::class.java) ?: return false
+        clipboard.setPrimaryClip(ClipData.newPlainText(null, text))
+        return true
     }
 
     override fun dismissKeyboard() {

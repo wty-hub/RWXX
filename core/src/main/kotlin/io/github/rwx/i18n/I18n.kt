@@ -147,6 +147,46 @@ object I18n {
             ),
         )
 
+        val chatCopied = entry(
+            key = "battleroom.chatCopied",
+            translations = linkedMapOf(
+                "en" to "Copied to clipboard",
+                "zh-CN" to "已复制到剪贴板",
+            ),
+        )
+
+        val chatCopy = entry(
+            key = "battleroom.chatCopy",
+            translations = linkedMapOf(
+                "en" to "Copy",
+                "zh-CN" to "复制",
+            ),
+        )
+
+        val chatCopyFailed = entry(
+            key = "battleroom.chatCopyFailed",
+            translations = linkedMapOf(
+                "en" to "Could not copy the message",
+                "zh-CN" to "无法复制消息",
+            ),
+        )
+
+        val chatSelectDesktop = entry(
+            key = "battleroom.chatSelectDesktop",
+            translations = linkedMapOf(
+                "en" to "Drag or Shift-click to select messages",
+                "zh-CN" to "拖动或按住 Shift 点击可连续选中消息",
+            ),
+        )
+
+        val chatSelectTouch = entry(
+            key = "battleroom.chatSelectTouch",
+            translations = linkedMapOf(
+                "en" to "Tap the first and last messages to select",
+                "zh-CN" to "依次点击首尾消息可连续选中",
+            ),
+        )
+
         val close = entry(
             key = "battleroom.close",
             translations = linkedMapOf(
