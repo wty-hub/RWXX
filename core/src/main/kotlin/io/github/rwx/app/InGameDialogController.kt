@@ -262,7 +262,7 @@ internal class InGameDialogController(
             Dialog(
                 title = if (teamOnly) I18n.ingame.teamChat() else I18n.pausemenu.chat(),
                 message = if (history.isEmpty()) I18n.battleroom.emptyChat() else "",
-                listItems = history.asReversed().map { line ->
+                chatHistory = history.asReversed().map { line ->
                     DialogListItem(line.text, line.teamColorIndex)
                 },
                 textInput = DialogTextInput(hint = I18n.battleroom.sendMessage(), focusOnShow = true),

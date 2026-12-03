@@ -398,16 +398,21 @@ private fun UiScope.BattleRoomChatPanel(
     ) {
         modifier.margin(top = UiTheme.Spacing.sm)
 
-        // Keep draft before the chat viewport, and always compose the list (empty
-        // overlay on top). Kool keys remember() by erased MutableStateValue type, so
-        // branching around ScrollableVerticalList used to steal the draft slot and
-        // crash with ClassCastException when the first messages arrived.
+        // Keep the draft's remember slot before the chat history regardless of its contents.
         val draft = remember("")
-        BattleRoomChatHistory(
+        ChatHistory(
             chatLines = chatLines,
-            players = players,
             theme = theme,
+            width = metrics.actionAreaWidth,
             height = if (fillAvailableHeight) Grow.Std else metrics.chatViewportHeight,
+            stickToEnd = true,
+            title = I18n.battleroom.chat(),
+            messageText = BattleRoomChatLine::text,
+            messageColor = { line ->
+                battleRoomChatColorIndexFor(line, players)
+                    ?.let { BattleRoomTeamColors.colorFor(it, theme.palette.textPrimary) }
+                    ?: theme.palette.textSecondary
+            },
         )
 
         Row(width = metrics.actionAreaWidth) {

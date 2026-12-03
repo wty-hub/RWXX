@@ -58,6 +58,24 @@ fun UiScope.MessageDialog(
     if (dialog.listItems.isNotEmpty()) {
         DialogScrollableList(dialog.listItems, theme, contentWidth, compact)
     }
+    if (dialog.chatHistory.isNotEmpty()) {
+        Column(
+            width = contentWidth,
+            height = if (compact) CompactDialogListHeight else DialogListHeight,
+            scopeName = "chat-history-$inputSession",
+        ) {
+            modifier.margin(bottom = if (compact) UiTheme.Spacing.sm else UiTheme.Spacing.lg)
+            ChatHistory(
+                chatLines = dialog.chatHistory,
+                theme = theme,
+                width = contentWidth,
+                height = Grow.Std,
+                stickToEnd = false,
+                messageText = DialogListItem::text,
+                messageColor = { BattleRoomTeamColors.colorFor(it.colorIndex, theme.palette.textSecondary) },
+            )
+        }
+    }
     dialog.textInput?.let { input ->
         TextFieldWithTrailingIcon(
             value = inputValue.use(),

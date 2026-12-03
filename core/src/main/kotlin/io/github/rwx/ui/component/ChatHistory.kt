@@ -5,23 +5,24 @@ import de.fabmax.kool.input.KeyEvent
 import de.fabmax.kool.input.KeyboardInput
 import de.fabmax.kool.input.LocalKeyCode
 import de.fabmax.kool.modules.ui2.*
+import de.fabmax.kool.util.Color
 import io.github.rwx.i18n.I18n
 import io.github.rwx.ui.ColorSchemeDefinition
 import io.github.rwx.ui.UiTheme
-import io.github.rwx.ui.model.BattleRoomChatLine
-import io.github.rwx.ui.model.BattleRoomPlayer
-import io.github.rwx.ui.model.BattleRoomTeamColors
-import io.github.rwx.ui.model.battleRoomChatColorIndexFor
 import io.github.rwx.ui.smallCornerRadius
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-internal fun UiScope.BattleRoomChatHistory(
-    chatLines: List<BattleRoomChatLine>,
-    players: List<BattleRoomPlayer>,
+internal fun <T : Any> UiScope.ChatHistory(
+    chatLines: List<T>,
     theme: ColorSchemeDefinition,
+    width: Dp,
     height: Dimension,
+    stickToEnd: Boolean,
+    title: String? = null,
+    messageText: (T) -> String,
+    messageColor: (T) -> Color,
 ) {
     val history = remember { ChatHistorySelection() }
     val touch = GameEngine.isAndroidPlatform()
@@ -30,7 +31,7 @@ internal fun UiScope.BattleRoomChatHistory(
     val feedback = history.copyFeedback.use()
     val scope = coroutineScope
     history.onCopy = copy@{
-        val text = history.selection.value?.textFrom(chatLines) ?: return@copy
+        val text = history.selection.value?.textFrom(chatLines, messageText) ?: return@copy
         val copied = PlatformTextInputBridge.copyToClipboard(text)
         if (copied && touch) history.selection.value = null
         history.feedbackJob?.cancel()
@@ -41,10 +42,12 @@ internal fun UiScope.BattleRoomChatHistory(
         }
     }
 
-    Row(width = Grow.Std) {
+    Row(width = width) {
         modifier.margin(bottom = UiTheme.Spacing.xs)
-        Text(I18n.battleroom.chat()) {
-            modifier.alignY(AlignmentY.Center).font(UiTheme.Fonts.headingSmall).textColor(theme.palette.primary)
+        if (title != null) {
+            Text(title) {
+                modifier.alignY(AlignmentY.Center).font(UiTheme.Fonts.headingSmall).textColor(theme.palette.primary)
+            }
         }
         if (chatLines.isNotEmpty()) {
             val hint = if (touch) I18n.battleroom.chatSelectTouch() else I18n.battleroom.chatSelectDesktop()
@@ -76,43 +79,49 @@ internal fun UiScope.BattleRoomChatHistory(
         }
     }
 
-    Box(width = Grow.Std, height = height) {
+    Box(width = width, height = height) {
         modifier
             .background(RoundRectBackground(theme.palette.surfaceSunken, theme.smallCornerRadius))
             .border(RoundRectBorder(theme.palette.borderSubtle, theme.smallCornerRadius, Dp(1f)))
 
-        val rows = ArrayList<UiNode>(chatLines.size)
-        StickToEndScrollColumn(
-            items = chatLines,
-            theme = theme,
-            contentModifier = {
-                if (!touch && chatLines.isNotEmpty()) {
-                    onDragStart { event ->
-                        if (event.pointer.isLeftButtonDown) {
-                            val y = event.screenPosition.y
-                            val anchor = rows.indexAtY(y - event.pointer.dragMovement.y)
-                            history.selection.value = ChatMessageRange(anchor, rows.indexAtY(y))
-                            surface.requestFocus(history)
-                        } else {
-                            event.reject()
-                        }
-                    }
-                    onDrag { event -> history.select(rows.indexAtY(event.screenPosition.y), extend = true) }
-                    onDragEnd { event -> history.select(rows.indexAtY(event.screenPosition.y), extend = true) }
+        val rows = ArrayList<IndexedValue<UiNode>>()
+        val wrapWidth = Dp((width.value - SCROLLBAR_LANE_DP.value -
+            2f * (UiTheme.Spacing.xs.value + UiTheme.Spacing.sm.value)).coerceAtLeast(1f))
+        val dragSelection: UiModifier.() -> Unit = {
+            if (!touch) {
+                onPointer { event ->
+                    if (event.pointer.isLeftButtonPressed) history.dragStartY = event.screenPosition.y
+                    event.reject()
                 }
-            },
-        ) { line ->
-            val index = rows.size
-            val color = battleRoomChatColorIndexFor(line, players)
-                ?.let { BattleRoomTeamColors.colorFor(it, theme.palette.textPrimary) }
-                ?: theme.palette.textSecondary
+                onDragStart { event ->
+                    val y = event.screenPosition.y
+                    val startY = history.dragStartY ?: (y - event.pointer.dragMovement.y)
+                    val anchor = rows.indexAtY(startY)
+                    val end = rows.indexAtY(startY + event.pointer.dragMovement.y)
+                    if (event.pointer.isLeftButtonDown && anchor != null && end != null) {
+                        history.dragStartY = startY
+                        history.selection.value = ChatMessageRange(anchor, end)
+                        surface.requestFocus(history)
+                    } else {
+                        event.reject()
+                    }
+                }
+                onDrag { event ->
+                    val y = history.dragStartY?.plus(event.pointer.dragMovement.y) ?: event.screenPosition.y
+                    rows.indexAtY(y)?.let { history.select(it, extend = true) }
+                }
+                onDragEnd { history.dragStartY = null }
+            }
+        }
+        val chatRow: UiScope.(Int) -> Unit = { index ->
+            val line = chatLines[index]
             val background = if (selected != null && index in selected) {
                 theme.palette.primaryContainer
             } else {
                 theme.palette.surfaceRaised.withAlpha(0.55f)
             }
             Box(width = Grow.Std) {
-                rows += uiNode
+                rows += IndexedValue(index, uiNode)
                 modifier
                     .margin(horizontal = UiTheme.Spacing.xs, vertical = Dp(2f))
                     .padding(horizontal = UiTheme.Spacing.sm, vertical = Dp(3f))
@@ -123,19 +132,44 @@ internal fun UiScope.BattleRoomChatHistory(
                                 history.selection.value = null
                             } else {
                                 history.select(index, extend = touch || KeyboardInput.isShiftDown)
-                                if (!touch) surface.requestFocus(history)
                             }
+                            surface.requestFocus(history)
                         } else {
                             event.reject()
                         }
                     }
                 EmojiAwareText(
-                    text = line.text,
+                    text = messageText(line),
                     textFont = UiTheme.Fonts.bodySmall,
-                    textColor = color,
+                    textColor = messageColor(line),
                     contentWidth = Grow.Std,
                     wrap = true,
+                    wrapWidth = wrapWidth,
                 )
+            }
+        }
+        if (stickToEnd) {
+            StickToEndScrollColumn(
+                items = chatLines.indices.toList(),
+                theme = theme,
+                contentModifier = dragSelection,
+                itemContent = chatRow,
+            )
+        } else {
+            // The in-game log retains every message. Only the visible rows need to be laid out.
+            LazyColumn(
+                width = Grow.Std,
+                height = Grow.Std,
+                withVerticalScrollbar = true,
+                withHorizontalScrollbar = false,
+                isScrollableHorizontal = false,
+                isScrollByDrag = touch,
+                scrollbarColor = theme.palette.primary,
+                containerModifier = { it.backgroundColor(null).apply(dragSelection) },
+                scrollPaneModifier = { it.allowOverScroll(x = false, y = false).padding(end = SCROLLBAR_LANE_DP) },
+            ) {
+                rows.clear()
+                indices(chatLines.size, chatRow)
             }
         }
         if (chatLines.isEmpty()) {
@@ -157,11 +191,13 @@ private class ChatHistorySelection : Focusable {
     val copyFeedback = mutableStateOf<String?>(null)
     var feedbackJob: Job? = null
     var onCopy: () -> Unit = {}
-    private var firstLine: BattleRoomChatLine? = null
+    var dragStartY: Float? = null
+    private var firstLine: Any? = null
 
-    fun updateFirstLine(line: BattleRoomChatLine?) {
+    fun updateFirstLine(line: Any?) {
         if (firstLine === line) return
         firstLine = line
+        dragStartY = null
         selection.value = null
         feedbackJob?.cancel()
         copyFeedback.value = null
@@ -187,20 +223,21 @@ private class ChatHistorySelection : Focusable {
 internal data class ChatMessageRange(val anchor: Int, val end: Int) {
     val indices: IntRange get() = minOf(anchor, end)..maxOf(anchor, end)
 
-    fun textFrom(lines: List<BattleRoomChatLine>): String? {
+    fun <T> textFrom(lines: List<T>, messageText: (T) -> String): String? {
         val selected = indices
         if (selected.first < 0 || selected.last >= lines.size) return null
-        return lines.subList(selected.first, selected.last + 1).joinToString("\n", transform = BattleRoomChatLine::text)
+        return lines.subList(selected.first, selected.last + 1).joinToString("\n", transform = messageText)
     }
 }
 
-private fun List<UiNode>.indexAtY(y: Float): Int {
-    val index = binarySearch { row ->
+private fun List<IndexedValue<UiNode>>.indexAtY(y: Float): Int? {
+    val index = binarySearch { (_, row) ->
         when {
             row.bottomPx < y -> -1
             row.topPx > y -> 1
             else -> 0
         }
     }
-    return if (index >= 0) index else (-index - 1).coerceAtMost(lastIndex)
+    val row = if (index >= 0) index else (-index - 1).coerceAtMost(lastIndex)
+    return getOrNull(row)?.index
 }

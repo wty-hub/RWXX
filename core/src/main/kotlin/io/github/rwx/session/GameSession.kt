@@ -208,7 +208,12 @@ abstract class GameSession {
     // parking on gameLock behind a multi-second load.
     private val publishedBattleRoom = AtomicReference<BattleRoomSnapshot?>(null)
     private val publishedPlayerList = AtomicReference<List<BattleRoomPlayer>>(emptyList())
-    private val publishedChatHistory = AtomicReference<List<MultiplayerChatSnapshot>>(emptyList())
+    private data class PublishedChatHistory(
+        val source: List<ChatMessage>? = null,
+        val messages: List<MultiplayerChatSnapshot> = emptyList(),
+    )
+
+    private val publishedChatHistory = AtomicReference(PublishedChatHistory())
 
     @Volatile
     private var activeBattleRoomJoinConnector: SocketConnector? = null
@@ -723,7 +728,7 @@ abstract class GameSession {
         latestBattleRoomJoinError = null
         publishedBattleRoom.set(null)
         publishedPlayerList.set(emptyList())
-        publishedChatHistory.set(emptyList())
+        publishedChatHistory.set(PublishedChatHistory())
         updateLoadState {
             it.copy(
                 pendingRendererBattleRoomConfig = null,
@@ -1156,7 +1161,7 @@ abstract class GameSession {
     open fun discardRunningGame() {
         publishedBattleRoom.set(null)
         publishedPlayerList.set(emptyList())
-        publishedChatHistory.set(emptyList())
+        publishedChatHistory.set(PublishedChatHistory())
         updateLoadState {
             it.copy(
                 mapLoadGeneration = it.mapLoadGeneration + 1,
@@ -1299,19 +1304,18 @@ abstract class GameSession {
     }
 
     open fun multiplayerChatHistory(): List<MultiplayerChatSnapshot> {
-        if (isEngineBusyForUiReads()) return publishedChatHistory.get()
+        if (isEngineBusyForUiReads()) return publishedChatHistory.get().messages
         return synchronized(gameLock) {
-            val engine = activeEngineLocked() ?: return@synchronized emptyList()
-            val networkEngine = engine.networkEngine ?: return@synchronized emptyList()
-            if (!engine.isNetworkGameActive()) return@synchronized emptyList<MultiplayerChatSnapshot>()
-            networkEngine.chatLog.getMessages().mapNotNull { entry ->
-                val message = entry as? ChatMessage ?: return@mapNotNull null
-                MultiplayerChatSnapshot(
-                    text = message.displayText,
-                    teamColorIndex = message.teamColorIndex,
-                )
-            }
-        }.also(publishedChatHistory::set)
+            val source = activeEngineLocked()?.takeIf { it.isNetworkGameActive() }
+                ?.networkEngine?.chatLog?.historySnapshot
+            val previous = publishedChatHistory.get()
+            if (source === previous.source) return@synchronized previous.messages
+            val messages = source?.map { message ->
+                MultiplayerChatSnapshot(message.displayText, message.teamColorIndex)
+            }.orEmpty()
+            publishedChatHistory.set(PublishedChatHistory(source, messages))
+            messages
+        }
     }
 
     open fun runningMultiplayerExitInfo(): RunningMultiplayerExitInfo? {

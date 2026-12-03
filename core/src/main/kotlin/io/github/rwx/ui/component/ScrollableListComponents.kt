@@ -261,4 +261,4 @@ internal fun nextListEndFollow(
 private const val STICK_TO_END_SLACK_DP: Float = 8f
 
 /** Matches Kool's default vertical scrollbar width so wrapped glyphs stay left of the bar. */
-private val SCROLLBAR_LANE_DP: Dp = Dp(8f)
+internal val SCROLLBAR_LANE_DP: Dp = Dp(8f)

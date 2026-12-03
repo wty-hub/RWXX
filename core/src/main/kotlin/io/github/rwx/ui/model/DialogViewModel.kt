@@ -24,6 +24,7 @@ data class Dialog(
     val scrollableMessage: Boolean = false,
     val scrollableForm: Boolean = false,
     val compactOnAndroid: Boolean = true,
+    val chatHistory: List<DialogListItem> = emptyList(),
 )
 
 data class DialogListItem(
