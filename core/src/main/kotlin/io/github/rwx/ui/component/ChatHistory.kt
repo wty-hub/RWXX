@@ -26,7 +26,9 @@ internal fun <T : Any> UiScope.ChatHistory(
 ) {
     val history = remember { ChatHistorySelection() }
     val touch = GameEngine.isAndroidPlatform()
-    history.updateFirstLine(chatLines.firstOrNull())
+    val newestFirstList = if (stickToEnd) null else rememberListState()
+    val oldest = if (stickToEnd) chatLines.firstOrNull() else chatLines.lastOrNull()
+    history.updateLines(oldest, chatLines.size, newestFirstList)
     val selected = history.selection.use()?.indices
     val feedback = history.copyFeedback.use()
     val scope = coroutineScope
@@ -148,7 +150,7 @@ internal fun <T : Any> UiScope.ChatHistory(
                 )
             }
         }
-        if (stickToEnd) {
+        if (newestFirstList == null) {
             StickToEndScrollColumn(
                 items = chatLines.indices.toList(),
                 theme = theme,
@@ -164,6 +166,8 @@ internal fun <T : Any> UiScope.ChatHistory(
                 withHorizontalScrollbar = false,
                 isScrollableHorizontal = false,
                 isScrollByDrag = touch,
+                state = newestFirstList,
+                scopeName = "chat-history-rows-${history.listLayoutId}",
                 scrollbarColor = theme.palette.primary,
                 containerModifier = { it.backgroundColor(null).apply(dragSelection) },
                 scrollPaneModifier = { it.allowOverScroll(x = false, y = false).padding(end = SCROLLBAR_LANE_DP) },
@@ -192,15 +196,38 @@ private class ChatHistorySelection : Focusable {
     var feedbackJob: Job? = null
     var onCopy: () -> Unit = {}
     var dragStartY: Float? = null
-    private var firstLine: Any? = null
+    var listLayoutId = 0
+        private set
+    private var oldestLine: Any? = null
+    private var lineCount = 0
 
-    fun updateFirstLine(line: Any?) {
-        if (firstLine === line) return
-        firstLine = line
-        dragStartY = null
-        selection.value = null
-        feedbackJob?.cancel()
-        copyFeedback.value = null
+    fun updateLines(oldest: Any?, count: Int, newestFirstList: LazyListState?) {
+        if (oldestLine !== oldest || count < lineCount) {
+            dragStartY = null
+            selection.value = null
+            feedbackJob?.cancel()
+            copyFeedback.value = null
+            if (newestFirstList != null && lineCount > 0) {
+                moveListAnchor(newestFirstList, 0)
+            }
+        } else if (newestFirstList != null && count > lineCount) {
+            val added = count - lineCount
+            selection.value = selection.value?.let { ChatMessageRange(it.anchor + added, it.end + added) }
+            val firstVisible = newestFirstList.itemsFrom.value
+            if (firstVisible > 0) {
+                moveListAnchor(newestFirstList, firstVisible + added)
+            }
+        }
+        oldestLine = oldest
+        lineCount = count
+    }
+
+    private fun moveListAnchor(state: LazyListState, index: Int) {
+        state.itemsFrom.value = index
+        state.yScrollDpDesired.value = state.yScrollDp.value
+        state.scrollToItem.value = -1
+        // Recreate the lazy rows whose previous layout still uses the old indices.
+        listLayoutId++
     }
 
     fun select(index: Int, extend: Boolean) {

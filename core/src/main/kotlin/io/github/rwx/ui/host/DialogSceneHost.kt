@@ -4,6 +4,7 @@ import de.fabmax.kool.modules.ui2.UiScene
 import de.fabmax.kool.modules.ui2.UiSurface
 import de.fabmax.kool.modules.ui2.mutableStateOf
 import de.fabmax.kool.scene.Scene
+import io.github.rwx.session.MultiplayerChatSnapshot
 import io.github.rwx.ui.component.MessageDialog
 import io.github.rwx.ui.component.PanelStyle
 import io.github.rwx.ui.component.PlatformTextInputBridge
@@ -19,15 +20,30 @@ class DialogSceneHost(
     private val dialogState = mutableStateOf<Dialog?>(null)
     private val inputSession = mutableStateOf(0)
     private var dialogSurface: UiSurface? = null
+    private var lastChatRefreshNanos: Long? = null
 
     val isShowing: Boolean
         get() = dialogState.value != null
 
     fun show(dialog: Dialog) {
         inputSession.value += 1
+        lastChatRefreshNanos = null
         dialogState.value = dialog
         syncSurfaceInput()
         onVisibilityChanged(true)
+    }
+
+    internal fun refreshChatHistory(nowNanos: Long = System.nanoTime(), readHistory: () -> List<MultiplayerChatSnapshot>) {
+        val dialog = dialogState.value ?: return
+        val previous = dialog.chatHistory ?: return
+        val lastRefresh = lastChatRefreshNanos
+        if (lastRefresh != null && nowNanos - lastRefresh < CHAT_REFRESH_INTERVAL_NANOS) return
+        lastChatRefreshNanos = nowNanos
+        val history = readHistory()
+        if (history !== previous) {
+            // Updating the existing dialog keeps the draft, focus and input session in place.
+            dialogState.value = dialog.copy(chatHistory = history)
+        }
     }
 
     fun hide() {
@@ -65,5 +81,6 @@ class DialogSceneHost(
 
     companion object {
         const val ERROR_DIALOG_SCENE_NAME: String = "dialog"
+        private const val CHAT_REFRESH_INTERVAL_NANOS = 50_000_000L
     }
 }

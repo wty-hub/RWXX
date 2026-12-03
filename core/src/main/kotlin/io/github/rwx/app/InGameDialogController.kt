@@ -245,6 +245,10 @@ internal class InGameDialogController(
         )
     }
 
+    fun refreshInGameChat() {
+        dialogSceneHost.refreshChatHistory(readHistory = gameSession::multiplayerChatHistory)
+    }
+
     fun showInGameChatDialog(teamOnly: Boolean, openedFromShortcut: Boolean = false) {
         if (openedFromShortcut) {
             // The Enter that opened chat is still down. Ignore it until release so it cannot
@@ -257,14 +261,11 @@ internal class InGameDialogController(
             }
             PlatformTextInputBridge.armSwallowSubmitUntilRelease()
         }
-        val history = gameSession.multiplayerChatHistory()
         showDialogOverGame(
             Dialog(
                 title = if (teamOnly) I18n.ingame.teamChat() else I18n.pausemenu.chat(),
-                message = if (history.isEmpty()) I18n.battleroom.emptyChat() else "",
-                chatHistory = history.asReversed().map { line ->
-                    DialogListItem(line.text, line.teamColorIndex)
-                },
+                message = "",
+                chatHistory = gameSession.multiplayerChatHistory(),
                 textInput = DialogTextInput(hint = I18n.battleroom.sendMessage(), focusOnShow = true),
                 buttons = listOf(
                     DialogButton(

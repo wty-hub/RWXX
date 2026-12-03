@@ -1310,9 +1310,23 @@ abstract class GameSession {
                 ?.networkEngine?.chatLog?.historySnapshot
             val previous = publishedChatHistory.get()
             if (source === previous.source) return@synchronized previous.messages
-            val messages = source?.map { message ->
-                MultiplayerChatSnapshot(message.displayText, message.teamColorIndex)
-            }.orEmpty()
+            val previousSource = previous.source
+            // Within a connection the log only appends. Reuse messages so selections can
+            // follow the same rows when newer messages are inserted above them.
+            val messages = if (source.isNullOrEmpty()) {
+                emptyList()
+            } else {
+                val retained = if (!previousSource.isNullOrEmpty() && previousSource.size <= source.size &&
+                    previousSource.first() === source.first()
+                ) previous.messages else emptyList()
+                buildList(source.size) {
+                    addAll(retained)
+                    for (index in retained.size until source.size) {
+                        val message = source[index]
+                        add(MultiplayerChatSnapshot(message.displayText, message.teamColorIndex))
+                    }
+                }
+            }
             publishedChatHistory.set(PublishedChatHistory(source, messages))
             messages
         }

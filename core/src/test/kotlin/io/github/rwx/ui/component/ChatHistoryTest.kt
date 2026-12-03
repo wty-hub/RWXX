@@ -6,17 +6,18 @@ import de.fabmax.kool.input.KeyEvent
 import de.fabmax.kool.input.KeyboardInput
 import de.fabmax.kool.input.LocalKeyCode
 import de.fabmax.kool.modules.ui2.Focusable
+import de.fabmax.kool.modules.ui2.LazyListNode
 import de.fabmax.kool.modules.ui2.PointerEvent
 import de.fabmax.kool.modules.ui2.TextFieldScope
 import de.fabmax.kool.modules.ui2.TextNode
 import de.fabmax.kool.modules.ui2.UiNode
 import de.fabmax.kool.modules.ui2.UiSurface
-import de.fabmax.kool.scene.Scene
-import io.github.rwx.ui.ColorSchemeRegistry
+import io.github.rwx.i18n.I18n
+import io.github.rwx.session.MultiplayerChatSnapshot
+import io.github.rwx.ui.host.DialogSceneHost
 import io.github.rwx.ui.model.BattleRoomChatLine
 import io.github.rwx.ui.model.Dialog
 import io.github.rwx.ui.model.DialogButton
-import io.github.rwx.ui.model.DialogListItem
 import io.github.rwx.ui.model.DialogTextInput
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -63,36 +64,43 @@ class ChatHistoryTest {
     }
 
     @Test
-    fun `in game chat copies a dragged range and accepts the pasted draft for sending`() {
+    fun `open in game chat refreshes while keeping the draft selection and reading position`() {
         val context = UiLayoutContext.create()
-        val scene = Scene("test-in-game-chat")
-        val surface = UiSurface(scene)
-        val theme = ColorSchemeRegistry.schemeFor(ColorSchemeRegistry.defaultSchemeId)
         val platform = TestClipboardEditor()
         val sent = mutableListOf<String>()
-        val history = (80 downTo 1).map { DialogListItem("Message $it") }
+        val visibility = mutableListOf<Boolean>()
+        val host = DialogSceneHost(onVisibilityChanged = { visibility += it })
+        val scene = host.createScene()
+        val surface = scene.children.filterIsInstance<UiSurface>().single()
+        var history = emptyList<MultiplayerChatSnapshot>()
         val headlessInput = context.installHeadlessInput()
         val previousNonAndroidVersion = GameEngine.isNonAndroidVersion
         GameEngine.isNonAndroidVersion = true
         PlatformTextInputBridge.install(platform)
         try {
-            surface.content = {
-                MessageDialog(
-                    Dialog(
-                        title = "Chat",
-                        message = "",
-                        chatHistory = history,
-                        textInput = DialogTextInput(hint = "Send a message", focusOnShow = true),
-                        buttons = listOf(DialogButton("Send", onInputPress = { sent += it })),
-                    ),
-                    theme,
-                ) {}
-            }
+            host.show(
+                Dialog(
+                    title = "Chat",
+                    message = "",
+                    chatHistory = history,
+                    textInput = DialogTextInput(hint = "Send a message", focusOnShow = true),
+                    buttons = listOf(DialogButton("Send", onInputPress = { sent += it })),
+                ),
+            )
             context.layout(surface)
-            assertNotNull(platform.request)
+            assertTrue(surface.message(I18n.battleroom.emptyChat()).isInClip)
+            val editor = assertNotNull(platform.request)
+            editor.onChange("draft")
 
-            val top = surface.viewport.descendants().filterIsInstance<TextNode>().single { it.modifier.text == "Message 80" }
-            val end = surface.viewport.descendants().filterIsInstance<TextNode>().single { it.modifier.text == "Message 78" }
+            history = (1..80).map { MultiplayerChatSnapshot("Message $it") }
+            host.refreshChatHistory(nowNanos = 0L) { history }
+            context.layout(surface)
+            assertSame(editor.owner, assertNotNull(platform.request).owner)
+            assertEquals("draft", platform.request?.text)
+            assertTrue(surface.message("Message 80").isInClip)
+
+            val top = surface.message("Message 80")
+            val end = surface.message("Message 78")
             assertTrue(top.isInClip && end.isInClip)
             val historyColumn = generateSequence(top.parent) { it.parent }.first { it.modifier.onDragStart.isNotEmpty() }
             val pointer = UiTestPointer.press(end.leftPx, (end.topPx + end.bottomPx) / 2)
@@ -102,6 +110,11 @@ class ChatHistoryTest {
             context.layout(surface)
             assertNull(platform.request)
 
+            history = history + MultiplayerChatSnapshot("Message 81")
+            host.refreshChatHistory(nowNanos = 60_000_000L) { history }
+            context.layout(surface)
+            assertTrue(surface.message("Message 81").isInClip)
+
             val copyKey = LocalKeyCode('c')
             val copy = KeyEvent(copyKey, copyKey, KeyboardInput.KEY_EV_DOWN, KeyboardInput.KEY_MOD_CTRL)
             surface.inputHandler.blockAllKeyboardInput = true
@@ -110,9 +123,25 @@ class ChatHistoryTest {
             val copied = assertNotNull(platform.clipboard)
             assertEquals("Message 80\nMessage 79\nMessage 78", copied)
 
-            val editor = surface.viewport.descendants().filterIsInstance<TextFieldScope>().single()
-            surface.requestFocus(editor as Focusable)
+            val list = surface.viewport.descendants().filterIsInstance<LazyListNode>().single().state
+            list.scrollToItem.value = 40
             context.layout(surface)
+            val firstVisible = list.itemsFrom.value
+            assertTrue(firstVisible > 0)
+            val olderMessage = history[history.lastIndex - firstVisible].text
+            assertTrue(surface.message(olderMessage).isInClip)
+
+            history = history + MultiplayerChatSnapshot("Message 82")
+            host.refreshChatHistory(nowNanos = 120_000_000L) { history }
+            context.layout(surface)
+            assertEquals(firstVisible + 1, list.itemsFrom.value)
+            assertTrue(surface.message(olderMessage).isInClip)
+            assertEquals(listOf(true), visibility)
+
+            val field = surface.viewport.descendants().filterIsInstance<TextFieldScope>().single()
+            surface.requestFocus(field as Focusable)
+            context.layout(surface)
+            assertEquals("draft", platform.request?.text)
             val pasted = copied.replace('\n', ' ')
             assertNotNull(platform.request).onChange(pasted)
             context.layout(surface)
@@ -121,14 +150,18 @@ class ChatHistoryTest {
             assertEquals(pasted, request.text)
             assertNotNull(request.onEnter)(request.text)
             assertEquals(listOf(pasted), sent)
+            assertEquals(listOf(true, false), visibility)
+            host.refreshChatHistory(nowNanos = 180_000_000L) { error("Closed dialogs must not read chat history") }
         } finally {
             PlatformTextInputBridge.uninstall(platform)
             GameEngine.isNonAndroidVersion = previousNonAndroidVersion
-            surface.release()
             scene.release()
             headlessInput.close()
         }
     }
+
+    private fun UiSurface.message(text: String): TextNode =
+        viewport.descendants().filterIsInstance<TextNode>().single { it.modifier.text == text }
 
     private fun UiNode.descendants(): Sequence<UiNode> = sequence {
         for (child in children) {

@@ -1,6 +1,7 @@
 package io.github.rwx.ui.model
 
 import io.github.rwx.i18n.I18n
+import io.github.rwx.session.MultiplayerChatSnapshot
 import io.github.rwx.ui.component.Icon
 
 
@@ -24,7 +25,7 @@ data class Dialog(
     val scrollableMessage: Boolean = false,
     val scrollableForm: Boolean = false,
     val compactOnAndroid: Boolean = true,
-    val chatHistory: List<DialogListItem> = emptyList(),
+    val chatHistory: List<MultiplayerChatSnapshot>? = null,
 )
 
 data class DialogListItem(

@@ -71,6 +71,7 @@ internal class FrameLoopInstaller(
             currentScreen = currentScreen,
             canvasViewport = ::canvasViewport,
             coreEventDispatcher = coreEventDispatcher,
+            inGameDialogController = inGameDialogController,
             battleRoomController = battleRoomController,
             battleRoomLaunchController = battleRoomLaunchController,
             mapController = mapController,

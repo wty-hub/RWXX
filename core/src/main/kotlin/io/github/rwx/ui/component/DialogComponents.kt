@@ -7,6 +7,7 @@ import io.github.rwx.ui.mediumCornerRadius
 import io.github.rwx.ui.UiAppearance
 import com.corrodinggames.rts.gameFramework.GameEngine
 import de.fabmax.kool.modules.ui2.*
+import io.github.rwx.session.MultiplayerChatSnapshot
 import io.github.rwx.ui.*
 import io.github.rwx.ui.model.*
 
@@ -58,7 +59,7 @@ fun UiScope.MessageDialog(
     if (dialog.listItems.isNotEmpty()) {
         DialogScrollableList(dialog.listItems, theme, contentWidth, compact)
     }
-    if (dialog.chatHistory.isNotEmpty()) {
+    dialog.chatHistory?.let { history ->
         Column(
             width = contentWidth,
             height = if (compact) CompactDialogListHeight else DialogListHeight,
@@ -66,13 +67,13 @@ fun UiScope.MessageDialog(
         ) {
             modifier.margin(bottom = if (compact) UiTheme.Spacing.sm else UiTheme.Spacing.lg)
             ChatHistory(
-                chatLines = dialog.chatHistory,
+                chatLines = history.asReversed(),
                 theme = theme,
                 width = contentWidth,
                 height = Grow.Std,
                 stickToEnd = false,
-                messageText = DialogListItem::text,
-                messageColor = { BattleRoomTeamColors.colorFor(it.colorIndex, theme.palette.textSecondary) },
+                messageText = MultiplayerChatSnapshot::text,
+                messageColor = { BattleRoomTeamColors.colorFor(it.teamColorIndex, theme.palette.textSecondary) },
             )
         }
     }

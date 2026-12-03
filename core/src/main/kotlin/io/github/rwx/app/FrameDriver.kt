@@ -11,6 +11,7 @@ internal class FrameDriver(
     private val currentScreen: () -> AppScreen,
     private val canvasViewport: () -> KoolCanvasViewport,
     private val coreEventDispatcher: CoreEventDispatcher,
+    private val inGameDialogController: InGameDialogController,
     private val battleRoomController: BattleRoomController,
     private val battleRoomLaunchController: BattleRoomLaunchController,
     private val mapController: MapController,
@@ -30,6 +31,7 @@ internal class FrameDriver(
             return
         }
         coreEventDispatcher.drain(isRenderLoopFrame)
+        if (isRenderLoopFrame) inGameDialogController.refreshInGameChat()
         battleRoomLaunchController.driveDeferredNetworkGameStart()
         driveBattleRoomNetworkPolling(isRenderLoopFrame)
         driveInGameMapTransfers()
